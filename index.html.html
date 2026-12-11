@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>高校物理 斜方投射シミュレーター</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter & Noto Sans JP Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Inter"', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      font-feature-settings: "palt";
+    }
+    /* カスタムレンジスライダー */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #cbd5e1;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px;
+      background-color: #2563eb;
+      height: 16px;
+      width: 16px;
+      border-radius: 9999px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background-color: #1d4ed8;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+  <!-- ヘッダー -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-2xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
+          <!-- 斜方投射アイコン SVG -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 19h5v2" />
+            <path d="M6 19C7.5 9 13 5 21 15" />
+            <circle cx="6" cy="19" r="2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+            斜方投射シミュレーター
+            <span class="ml-1.5 text-xs sm:text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full align-middle">
+              高校物理・力学
+            </span>
+          </h1>
+          <p class="text-xs text-slate-500 hidden sm:block">
+            投射点 O(0,0) を原点とし、水平右向きを +x 軸、鉛直上向きを +y 軸（地面 y = -h）とした放物運動の可視化
+          </p>
+        </div>
+      </div>
+
+      <!-- 軸定義バッジ -->
+      <div class="flex items-center gap-2 text-xs font-mono bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg text-slate-700">
+        <span class="font-semibold text-blue-700">+x: 右</span>
+        <span class="text-slate-300">|</span>
+        <span class="font-semibold text-rose-600">+y: 上</span>
+        <span class="text-slate-300">|</span>
+        <span>地面: y = -h</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- 上部：Canvasエリア ＋ 操作・表示設定パネル -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- 左・中央（8カラム）：アニメーションCanvas -->
+      <section class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+        <!-- ツールバー（再生・リセット・速度切替） -->
+        <div class="px-4 py-3 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+          <!-- 再生 / 一時停止 / リセット -->
+          <div class="flex items-center gap-2">
+            <button
+              id="btnPlayPause"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 transition shadow-xs cursor-pointer"
+            >
+              <span id="playPauseIcon">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </span>
+              <span id="playPauseLabel">再生</span>
+            </button>
+
+            <button
+              id="btnReset"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 transition cursor-pointer"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+              リセット
+            </button>
+          </div>
+
+          <!-- 再生速度切替 -->
+          <div class="flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl" role="group" aria-label="再生速度">
+            <span class="text-[11px] font-semibold text-slate-600 px-2 hidden sm:inline">速度</span>
+            <button type="button" data-speed="0.25" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-700 hover:bg-white/70 transition cursor-pointer">
+              0.25×
+            </button>
+            <button type="button" data-speed="0.5" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-700 hover:bg-white/70 transition cursor-pointer">
+              0.5×
+            </button>
+            <button type="button" data-speed="1" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-white text-blue-700 shadow-2xs transition cursor-pointer">
+              1.0×
+            </button>
+          </div>
+        </div>
+
+        <!-- 表示オプションバー -->
+        <div class="px-4 py-2.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 cursor-pointer select-none transition">
+              <input id="toggleVectors" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5" />
+              <span class="font-medium text-slate-700">速度ベクトル (vₓ, vᵧ, v)</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 cursor-pointer select-none transition">
+              <input id="toggleZeroGravity" type="checkbox" checked class="rounded text-teal-600 focus:ring-teal-500 w-3.5 h-3.5" />
+              <span class="font-medium text-slate-700">等速直線運動と比較 (x軸上)</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 cursor-pointer select-none transition">
+              <input id="toggleVerticalThrow" type="checkbox" checked class="rounded text-amber-600 focus:ring-amber-500 w-3.5 h-3.5" />
+              <span class="font-medium text-slate-700">鉛直投げ上げ・落下と比較 (x = 0)</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 cursor-pointer select-none transition">
+              <input id="toggleStrobe" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5" />
+              <span class="font-medium text-slate-700">ストロボ (0.2s間隔)</span>
+            </label>
+          </div>
+
+          <!-- 凡例 -->
+          <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-600">
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-teal-500 inline-block"></span>x軸等速直線
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>x=0鉛直運動
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-500/40 border border-blue-600 inline-block"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-teal-500/40 border border-teal-700 inline-block"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-500/40 border border-amber-700 inline-block"></span>
+              0.2sストロボ
+            </span>
+          </div>
+        </div>
+
+        <!-- Canvasラッパー（レスポンシブ高さ） -->
+        <div class="relative w-full h-[400px] sm:h-[450px] md:h-[490px] bg-white">
+          <canvas id="simCanvas"></canvas>
+
+          <!-- 右上ステータスオーバーレイ（「待機中」「運動中」「一時停止中」「着地完了」など） -->
+          <div class="absolute top-3 right-3 bg-white/95 backdrop-blur-xs border border-slate-300 rounded-xl px-3 py-2 text-xs shadow-xs pointer-events-none max-w-[calc(100%-1.5rem)]">
+            <div class="flex items-center gap-2 justify-end">
+              <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+              <span id="statusText" class="font-semibold text-slate-800 truncate">待機中 (t = 0.00 s)</span>
+            </div>
+            <div id="scaleInfo" class="text-[11px] font-mono text-slate-600 mt-0.5 text-right truncate">
+              スケール自動調整中...
+            </div>
+          </div>
+        </div>
+
+        <!-- Canvas下部の解説バー -->
+        <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+          <div>
+            <strong class="text-slate-800">観察ポイント：</strong>
+            x軸上の等速直線運動（x = v₀cosθ·t, y = 0）と斜方投射のx座標は常に一致し、y軸上の鉛直投げ上げ・落下とは常に同じ高さ y(t) を保ちます。
+          </div>
+          <div class="font-mono text-[11px] text-slate-500 shrink-0">
+            ストロボ間隔: Δt = 0.20 s（各運動共通）
+          </div>
+        </div>
+      </section>
+
+      <!-- 右（4カラム）：パラメータ調整コントロール -->
+      <aside class="lg:col-span-4 space-y-5">
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <svg class="w-4 h-4 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="21" x2="4" y2="14" />
+                <line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" />
+                <line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="2" y1="14" x2="6" y2="14" />
+                <line x1="10" y1="8" x2="14" y2="8" />
+                <line x1="18" y1="16" x2="22" y2="16" />
+              </svg>
+              初期条件の設定
+            </h2>
+            <button
+              id="btnPresetDefault"
+              type="button"
+              class="text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+            >
+              初期値に戻す
+            </button>
+          </div>
+
+          <!-- 初速度 v0 -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="inputV0" class="text-sm font-semibold text-slate-700">
+                初速度 <span class="font-mono text-blue-700">v₀</span> [m/s]
+              </label>
+              <div class="flex items-center gap-1">
+                <input
+                  id="numV0"
+                  type="number"
+                  min="1"
+                  max="50"
+                  step="0.5"
+                  value="20"
+                  class="w-20 px-2 py-1 text-right font-mono text-sm font-semibold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span class="text-xs font-mono text-slate-500">m/s</span>
+              </div>
+            </div>
+            <input id="inputV0" type="range" min="1" max="50" step="0.5" value="20" class="w-full" />
+            <div class="flex justify-between text-[11px] font-mono text-slate-400">
+              <span>1 m/s</span>
+              <span>推奨: 10〜35 m/s</span>
+              <span>50 m/s</span>
+            </div>
+          </div>
+
+          <!-- 仰角 θ -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="inputTheta" class="text-sm font-semibold text-slate-700">
+                仰角 <span class="font-mono text-blue-700">θ</span> [deg]
+              </label>
+              <div class="flex items-center gap-1">
+                <input
+                  id="numTheta"
+                  type="number"
+                  min="0"
+                  max="85"
+                  step="1"
+                  value="45"
+                  class="w-20 px-2 py-1 text-right font-mono text-sm font-semibold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span class="text-xs font-mono text-slate-500">deg</span>
+              </div>
+            </div>
+            <input id="inputTheta" type="range" min="0" max="85" step="1" value="45" class="w-full" />
+            <!-- よく使う仰角 θ のクイックプリセット -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span class="text-[11px] text-slate-500 mr-0.5">角度:</span>
+              <button type="button" data-theta="30" class="theta-preset px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 border border-slate-200 transition cursor-pointer">
+                30°
+              </button>
+              <button type="button" data-theta="45" class="theta-preset px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 border border-slate-200 transition cursor-pointer">
+                45°
+              </button>
+              <button type="button" data-theta="60" class="theta-preset px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 border border-slate-200 transition cursor-pointer">
+                60°
+              </button>
+            </div>
+          </div>
+
+          <!-- 初期高さ h (地面は y = -h) -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="inputH" class="text-sm font-semibold text-slate-700">
+                初期高さ <span class="font-mono text-blue-700">h</span> [m] <span class="text-[11px] font-mono text-slate-400">(地面 y=-h)</span>
+              </label>
+              <div class="flex items-center gap-1">
+                <input
+                  id="numH"
+                  type="number"
+                  min="0"
+                  max="80"
+                  step="1"
+                  value="0"
+                  class="w-20 px-2 py-1 text-right font-mono text-sm font-semibold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span class="text-xs font-mono text-slate-500">m</span>
+              </div>
+            </div>
+            <input id="inputH" type="range" min="0" max="80" step="1" value="0" class="w-full" />
+            <div class="flex flex-wrap items-center justify-between gap-1 pt-0.5 text-[11px] font-mono text-slate-400">
+              <span>0 m（水平地面）</span>
+              <div class="flex items-center gap-1">
+                <button type="button" data-h="0" class="h-preset px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-600 border border-slate-200 transition cursor-pointer">
+                  h=0
+                </button>
+                <button type="button" data-h="20" class="h-preset px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-600 border border-slate-200 transition cursor-pointer">
+                  h=20
+                </button>
+                <button type="button" data-h="40" class="h-preset px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-600 border border-slate-200 transition cursor-pointer">
+                  h=40
+                </button>
+              </div>
+              <span>80 m</span>
+            </div>
+          </div>
+
+          <!-- 重力加速度 g -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="inputG" class="text-sm font-semibold text-slate-700">
+                重力加速度 <span class="font-mono text-blue-700">g</span> [m/s²]
+              </label>
+              <div class="flex items-center gap-1">
+                <input
+                  id="numG"
+                  type="number"
+                  min="1"
+                  max="30"
+                  step="0.1"
+                  value="9.8"
+                  class="w-20 px-2 py-1 text-right font-mono text-sm font-semibold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span class="text-xs font-mono text-slate-500">m/s²</span>
+              </div>
+            </div>
+            <input id="inputG" type="range" min="1" max="30" step="0.1" value="9.8" class="w-full" />
+            <!-- よく使うgのクイックボタン -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span class="text-[11px] text-slate-500 mr-0.5">目安:</span>
+              <button type="button" data-g="9.8" class="g-preset px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 border border-slate-200 transition cursor-pointer">
+                地球 9.8
+              </button>
+              <button type="button" data-g="10.0" class="g-preset px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 border border-slate-200 transition cursor-pointer">
+                概算 10.0
+              </button>
+              <button type="button" data-g="1.62" class="g-preset px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 border border-slate-200 transition cursor-pointer">
+                月面 1.62
+              </button>
+            </div>
+          </div>
+
+          <!-- 理論値サマリーカード（最高点・着地時間・水平到達距離・着地速さ） -->
+          <div class="bg-blue-50/70 border border-blue-200/80 rounded-xl p-3.5 space-y-2">
+            <div class="text-xs font-bold text-blue-900 flex items-center justify-between">
+              <span>最高点・着地時の理論値（着地 y = -h）</span>
+              <span class="font-mono text-[11px] font-normal text-blue-700">自動計算</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-center pt-0.5">
+              <div class="bg-white rounded-lg p-2 border border-blue-100">
+                <div class="text-[11px] text-slate-500 font-mono">最高点到達 t_top</div>
+                <div id="theoTopTime" class="text-sm font-bold font-mono text-slate-900 mt-0.5">1.44 s</div>
+              </div>
+              <div class="bg-white rounded-lg p-2 border border-blue-100">
+                <div class="text-[11px] text-slate-500 font-mono">最高点 y_max (地面+h)</div>
+                <div id="theoMaxY" class="text-sm font-bold font-mono text-indigo-700 mt-0.5">10.20 m</div>
+              </div>
+              <div class="bg-white rounded-lg p-2 border border-blue-100">
+                <div class="text-[11px] text-slate-500 font-mono">着地時間 t_着地</div>
+                <div id="theoLandTime" class="text-sm font-bold font-mono text-slate-900 mt-0.5">2.89 s</div>
+              </div>
+              <div class="bg-white rounded-lg p-2 border border-blue-100">
+                <div class="text-[11px] text-slate-500 font-mono">水平到達距離 L</div>
+                <div id="theoRange" class="text-sm font-bold font-mono text-blue-700 mt-0.5">40.82 m</div>
+              </div>
+            </div>
+            <div class="bg-white/90 rounded-lg px-3 py-1.5 border border-blue-100 flex items-center justify-between text-xs">
+              <span class="font-mono text-slate-600">着地時の速さ v_着地 = √(v₀² + 2gh)</span>
+              <span id="theoLandSpeed" class="font-bold font-mono text-slate-900">20.00 m/s</span>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- 下部：リアルタイム数値パネル ＋ 高校物理の主要公式 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- リアルタイム物理量（6カラム） -->
+      <section class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18" />
+              <path d="m19 9-5 5-4-4-3 3" />
+            </svg>
+            時刻 t におけるリアルタイム値
+          </h2>
+          <span id="liveTimeBadge" class="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 border border-slate-200">
+            t = 0.00 s
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <!-- 経過時間 -->
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="text-xs text-slate-500 font-medium">経過時間 <span class="font-mono text-slate-700">t</span></div>
+            <div id="valT" class="text-lg font-bold font-mono text-slate-900 mt-1">0.00 <span class="text-xs font-normal text-slate-500">s</span></div>
+          </div>
+
+          <!-- x座標 -->
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="text-xs text-slate-500 font-medium">水平位置 <span class="font-mono text-blue-700">x(t)</span></div>
+            <div id="valX" class="text-lg font-bold font-mono text-blue-700 mt-1">0.00 <span class="text-xs font-normal text-slate-500">m</span></div>
+          </div>
+
+          <!-- y座標（＋地面からの高さ補足） -->
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="text-xs text-slate-500 font-medium">鉛直位置 <span class="font-mono text-rose-600">y(t)</span></div>
+            <div id="valY" class="text-lg font-bold font-mono text-rose-600 mt-1">0.00 <span class="text-xs font-normal text-slate-500">m</span></div>
+            <div id="valGroundH" class="text-[11px] font-mono text-slate-500 mt-0.5">地面高: 0.00 m</div>
+          </div>
+
+          <!-- 水平速度 vx -->
+          <div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/70">
+            <div class="text-xs text-emerald-800 font-medium">水平速度 <span class="font-mono">vₓ</span></div>
+            <div id="valVx" class="text-lg font-bold font-mono text-emerald-700 mt-1">14.14 <span class="text-xs font-normal text-emerald-700/70">m/s</span></div>
+          </div>
+
+          <!-- 鉛直速度 vy -->
+          <div class="p-3 rounded-xl bg-rose-50/50 border border-rose-200/70">
+            <div class="text-xs text-rose-800 font-medium">鉛直速度 <span class="font-mono">vᵧ</span></div>
+            <div id="valVy" class="text-lg font-bold font-mono text-rose-600 mt-1">+14.14 <span class="text-xs font-normal text-rose-600/70">m/s</span></div>
+          </div>
+
+          <!-- 合成速度 v -->
+          <div class="p-3 rounded-xl bg-blue-50/60 border border-blue-200/80">
+            <div class="text-xs text-blue-900 font-medium">合成速度 <span class="font-mono">v(t)</span></div>
+            <div id="valV" class="text-lg font-bold font-mono text-blue-700 mt-1">20.00 <span class="text-xs font-normal text-blue-700/70">m/s</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 高校物理の主要公式パネル（6カラム） -->
+      <section class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <svg class="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            </svg>
+            斜方投射の公式（高校物理・y軸上向き正）
+          </h2>
+          <span class="text-xs text-slate-500">v₀ₓ = v₀cosθ, v₀ᵧ = v₀sinθ</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+          <!-- 水平方向（等速直線運動） -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <div class="text-xs font-bold text-emerald-700 uppercase tracking-wider">
+              水平方向：等速直線運動（aₓ = 0）
+            </div>
+            <div class="font-mono text-sm font-semibold text-slate-900 bg-white px-3 py-1.5 rounded-lg border border-slate-200/70">
+              vₓ = v₀ cos θ <span class="text-xs font-sans font-normal text-slate-500 ml-1">（一定）</span>
+            </div>
+            <div class="font-mono text-sm font-semibold text-slate-900 bg-white px-3 py-1.5 rounded-lg border border-slate-200/70">
+              x(t) = (v₀ cos θ) t
+            </div>
+          </div>
+
+          <!-- 鉛直方向（投げ上げ・等加速度直線運動） -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <div class="text-xs font-bold text-rose-600 uppercase tracking-wider">
+              鉛直方向：投げ上げ（v₀ᵧ = v₀sinθ, aᵧ = -g）
+            </div>
+            <div class="font-mono text-sm font-semibold text-slate-900 bg-white px-3 py-1.5 rounded-lg border border-slate-200/70">
+              vᵧ(t) = v₀ sin θ - g t
+            </div>
+            <div class="font-mono text-sm font-semibold text-slate-900 bg-white px-3 py-1.5 rounded-lg border border-slate-200/70">
+              y(t) = (v₀ sin θ) t - ½ g t²
+            </div>
+          </div>
+        </div>
+
+        <!-- 最高点・着地時間・水平到達距離・着地速さ -->
+        <div class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs font-mono text-slate-700">
+          <div class="bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200/70">
+            <span class="text-slate-400 block text-[11px] font-sans">最高点（vᵧ = 0）</span>
+            t_top = (v₀sinθ)/g<br />
+            y_max = (v₀sinθ)²/(2g)
+          </div>
+          <div class="bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200/70">
+            <span class="text-slate-400 block text-[11px] font-sans">着地時刻（y = -h）</span>
+            t_着地 = [v₀sinθ + √((v₀sinθ)²+2gh)] / g
+          </div>
+          <div class="bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200/70">
+            <span class="text-slate-400 block text-[11px] font-sans">水平到達距離</span>
+            L = (v₀ cos θ) · t_着地
+          </div>
+          <div class="bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200/70">
+            <span class="text-slate-400 block text-[11px] font-sans">着地時の速さ</span>
+            v_着地 = √(v₀² + 2gh)
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- フッター -->
+  <footer class="bg-white border-t border-slate-200 py-3 px-4 text-center text-xs text-slate-500">
+    高校物理 斜方投射シミュレーター — 空気抵抗を無視した理想モデル（投射点 O(0,0)、地面 y = -h、鉛直上向き +y）
+  </footer>
+
+  <script>
+    /**
+     * 斜方投射シミュレーター コアロジック
+     * 座標系: 投射点を原点 O(0, 0)、水平右向きを +x、鉛直上向きを +y とする。
+     * 初期高さ h >= 0 [m] の場合、地面は y = -h となる（h = 0 なら y = 0 が地面）。
+     */
+    (function () {
+      'use strict';
+
+      // デフォルトパラメータ
+      const DEFAULTS = {
+        v0: 20.0,   // 初速度 [m/s]
+        theta: 45.0, // 仰角 [deg]
+        h: 0.0,     // 初期高さ [m]（地面 y = -h）
+        g: 9.8,     // 重力加速度 [m/s^2]
+      };
+
+      // シミュレーション状態
+      const state = {
+        v0: DEFAULTS.v0,
+        theta: DEFAULTS.theta,
+        h: DEFAULTS.h,
+        g: DEFAULTS.g,
+        t: 0,
+        isPlaying: false,
+        playbackSpeed: 1.0,
+        showVectors: true,
+        showZeroGravity: true,
+        showVerticalThrow: true,
+        showStrobe: true,
+        lastFrameTime: null,
+        // 画面変換キャッシュ（ワールド座標 -> Canvas座標）
+        transform: {
+          scale: 8,     // px per meter
+          originX: 80,  // x = 0 のキャンバスX座標
+          originY: 220, // y = 0 のキャンバスY座標（yは上向き+なので、yが増えるとpyは減る）
+          groundY: 380, // y = -h のキャンバスY座標
+          width: 800,
+          height: 460,
+        },
+      };
+
+      // DOM要素の取得
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const playPauseLabel = document.getElementById('playPauseLabel');
+      const btnReset = document.getElementById('btnReset');
+      const btnPresetDefault = document.getElementById('btnPresetDefault');
+
+      const speedButtons = document.querySelectorAll('.speed-btn');
+      const thetaPresetButtons = document.querySelectorAll('.theta-preset');
+      const hPresetButtons = document.querySelectorAll('.h-preset');
+      const gPresetButtons = document.querySelectorAll('.g-preset');
+
+      const toggleVectors = document.getElementById('toggleVectors');
+      const toggleZeroGravity = document.getElementById('toggleZeroGravity');
+      const toggleVerticalThrow = document.getElementById('toggleVerticalThrow');
+      const toggleStrobe = document.getElementById('toggleStrobe');
+
+      const inputV0 = document.getElementById('inputV0');
+      const numV0 = document.getElementById('numV0');
+      const inputTheta = document.getElementById('inputTheta');
+      const numTheta = document.getElementById('numTheta');
+      const inputH = document.getElementById('inputH');
+      const numH = document.getElementById('numH');
+      const inputG = document.getElementById('inputG');
+      const numG = document.getElementById('numG');
+
+      // ステータス・数値表示要素
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      const scaleInfo = document.getElementById('scaleInfo');
+      const liveTimeBadge = document.getElementById('liveTimeBadge');
+
+      const theoTopTimeEl = document.getElementById('theoTopTime');
+      const theoMaxYEl = document.getElementById('theoMaxY');
+      const theoLandTimeEl = document.getElementById('theoLandTime');
+      const theoRangeEl = document.getElementById('theoRange');
+      const theoLandSpeedEl = document.getElementById('theoLandSpeed');
+
+      const valTEl = document.getElementById('valT');
+      const valXEl = document.getElementById('valX');
+      const valYEl = document.getElementById('valY');
+      const valGroundHEl = document.getElementById('valGroundH');
+      const valVxEl = document.getElementById('valVx');
+      const valVyEl = document.getElementById('valVy');
+      const valVEl = document.getElementById('valV');
+
+      /**
+       * 斜方投射の理論値（初速度成分・最高点到達時刻・最大高さ・着地時刻・水平到達距離・着地速さ）を計算
+       */
+      function computeTheory() {
+        const rad = (state.theta * Math.PI) / 180;
+        const v0x = state.v0 * Math.cos(rad);
+        const v0y = state.v0 * Math.sin(rad);
+        const g = Math.max(0.1, state.g);
+        const h = Math.max(0, state.h);
+
+        // 最高点（vy = 0 となる時刻。v0y <= 0 の場合は 0）
+        const tTop = Math.max(0, v0y / g);
+        const yMax = v0y > 0 ? (v0y * v0y) / (2 * g) : 0;
+
+        // 着地時刻: y(t) = v0y * t - 0.5 * g * t^2 = -h の正の解
+        const discriminant = Math.max(0, v0y * v0y + 2 * g * h);
+        const tLand = Math.max(0.05, (v0y + Math.sqrt(discriminant)) / g);
+
+        // 水平到達距離 L と着地時の速さ v_着地
+        const range = v0x * tLand;
+        const vLand = Math.sqrt(Math.max(0, state.v0 * state.v0 + 2 * g * h));
+
+        return {
+          rad,
+          v0x,
+          v0y,
+          tTop,
+          yMax,
+          tLand,
+          range,
+          vLand,
+        };
+      }
+
+      /**
+       * 時刻 t における斜方投射の鉛直位置 y(t) [m]（地面 y = -h でクランプ）を返す
+       */
+      function getProjectileYAt(t, theory = computeTheory()) {
+        const clampedT = Math.max(0, Math.min(t, theory.tLand));
+        const rawY = theory.v0y * clampedT - 0.5 * state.g * clampedT * clampedT;
+        return Math.max(-state.h, rawY);
+      }
+
+      /**
+       * 指定間隔 dt [s] で発生したストロボ時刻の配列を返す（0.2s間隔の残像用）
+       */
+      function getStrobeTimes(currentT, tLand, interval = 0.2) {
+        const times = [];
+        const maxT = Math.max(0, Math.min(currentT, tLand));
+        const count = Math.floor((maxT + 1e-9) / interval);
+        for (let k = 1; k <= count; k++) {
+          const ts = Number((k * interval).toFixed(6));
+          if (ts <= maxT + 1e-9) {
+            times.push(ts);
+          }
+        }
+        return times;
+      }
+
+      /**
+       * 時刻 rawT における斜方投射・x軸上等速直線運動・鉛直投げ上げ/落下（x=0）の運動学的量を計算
+       */
+      function getKinematicsAt(rawT) {
+        const theory = computeTheory();
+        const clampedT = Math.max(0, Math.min(rawT, theory.tLand));
+        const landed = rawT >= theory.tLand - 1e-9;
+
+        // 斜方投射（現在位置・速度）
+        const x = theory.v0x * clampedT;
+        const y = getProjectileYAt(clampedT, theory);
+        const vx = theory.v0x;
+        const vy = theory.v0y - state.g * clampedT;
+        const v = Math.hypot(vx, vy);
+
+        // x軸上（y = 0）の等速直線運動: x_axis(t) = v0x * t, y = 0
+        const axisX = theory.v0x * clampedT;
+        const axisY = 0;
+
+        // 鉛直投げ上げ・自由落下（x = 0 軸上: y_ref(t) = v0y*t - 0.5*g*t^2、着地 y = -h で停止）
+        const vertY = Math.max(-state.h, theory.v0y * clampedT - 0.5 * state.g * clampedT * clampedT);
+
+        return {
+          t: clampedT,
+          x,
+          y,
+          vx,
+          vy,
+          v,
+          axisX,
+          axisY,
+          vertY,
+          landed,
+          theory,
+        };
+      }
+
+      /**
+       * Canvasサイズと物理パラメータからワールド座標→Canvas座標の変換情報を計算
+       * y軸は上向き正なので、worldY が大きいほど canvasY は小さい（上側）。
+       * 最高点 y_max、初期高さ h（地面 y = -h）、水平到達距離 L が画面内に収まるよう縮尺・原点を自動調整。
+       */
+      function resizeAndComputeTransform() {
+        const rect = canvas.getBoundingClientRect();
+        const width = Math.max(300, Math.floor(rect.width || canvas.clientWidth || 800));
+        const height = Math.max(260, Math.floor(rect.height || canvas.clientHeight || 480));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const theory = computeTheory();
+
+        // 無重力軌道（g=0）の到達点も視野に少し配慮しつつ、基本は最高点・初期高さ・水平到達距離を基準にする
+        const maxWorldX = Math.max(8, theory.range * 1.15);
+        // 上方向の最大高さ（y >= 0 の範囲）
+        const topWorldY = Math.max(4, theory.yMax * 1.18);
+        // 下方向の最大深さ（y <= 0 の範囲、地面は y = -h）
+        const bottomDepthY = Math.max(2, state.h * 1.15);
+        const totalWorldY = topWorldY + bottomDepthY;
+
+        const padLeft = 66;
+        const padRight = 32;
+        const padTop = 58;
+        const padBottom = 38;
+
+        const availW = Math.max(100, width - padLeft - padRight);
+        const availH = Math.max(100, height - padTop - padBottom);
+
+        const scaleX = availW / maxWorldX;
+        const scaleY = availH / totalWorldY;
+        const scale = Math.max(1.5, Math.min(scaleX, scaleY));
+
+        const originX = padLeft;
+        // 上部余白 + topWorldY * scale の位置を y = 0（原点O）とする
+        const rawOriginY = padTop + topWorldY * scale;
+        // 地面（y = -h）が画面下部の余白内に収まるようクランプ
+        const maxOriginY = height - padBottom - state.h * scale;
+        const minOriginY = padTop + 24;
+        const originY = Math.max(minOriginY, Math.min(maxOriginY, rawOriginY));
+        const groundY = originY + state.h * scale;
+
+        state.transform = {
+          scale,
+          originX,
+          originY,
+          groundY,
+          width,
+          height,
+        };
+
+        const pxPer10m = (scale * 10).toFixed(1);
+        scaleInfo.textContent = `縮尺: 1 m = ${scale.toFixed(1)} px (10 m = ${pxPer10m} px)`;
+      }
+
+      /**
+       * ワールド座標 (x, y) [m] を Canvas 座標 (px, py) に変換
+       * x: 右向き+, y: 上向き+（Canvas座標は下向き+なので y が増えると py は減る）
+       */
+      function worldToCanvas(x, y) {
+        const { scale, originX, originY } = state.transform;
+        return {
+          px: originX + x * scale,
+          py: originY - y * scale,
+        };
+      }
+
+      /**
+       * 画面スケールに応じた適切な座標目盛り間隔 [m] を決定
+       */
+      function chooseGridStep(scale) {
+        const candidates = [1, 2, 5, 10, 20, 25, 50];
+        for (const step of candidates) {
+          if (step * scale >= 42) {
+            return step;
+          }
+        }
+        return 50;
+      }
+
+      /**
+       * 背景グリッド・座標軸・地面・発射台を描画
+       */
+      function drawGridAndAxes() {
+        const { scale, originX, originY, groundY, width, height } = state.transform;
+        const step = chooseGridStep(scale);
+        const subStep = step / 2;
+
+        ctx.save();
+
+        // 補助グリッド線
+        if (subStep * scale >= 16) {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+          ctx.lineWidth = 1;
+
+          ctx.beginPath();
+          for (let x = subStep; originX + x * scale <= width; x += subStep) {
+            const px = Math.round(originX + x * scale) + 0.5;
+            ctx.moveTo(px, 8);
+            ctx.lineTo(px, height - 8);
+          }
+          for (let y = subStep; originY - y * scale >= 8; y += subStep) {
+            const py = Math.round(originY - y * scale) + 0.5;
+            ctx.moveTo(8, py);
+            ctx.lineTo(width - 8, py);
+          }
+          for (let y = -subStep; originY - y * scale <= height - 8; y -= subStep) {
+            const py = Math.round(originY - y * scale) + 0.5;
+            ctx.moveTo(8, py);
+            ctx.lineTo(width - 8, py);
+          }
+          ctx.stroke();
+        }
+
+        // 主グリッド線
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        for (let x = step; originX + x * scale <= width; x += step) {
+          const px = Math.round(originX + x * scale) + 0.5;
+          ctx.moveTo(px, 8);
+          ctx.lineTo(px, height - 8);
+        }
+        for (let y = step; originY - y * scale >= 8; y += step) {
+          const py = Math.round(originY - y * scale) + 0.5;
+          ctx.moveTo(8, py);
+          ctx.lineTo(width - 8, py);
+        }
+        for (let y = -step; originY - y * scale <= height - 8; y -= step) {
+          const py = Math.round(originY - y * scale) + 0.5;
+          ctx.moveTo(8, py);
+          ctx.lineTo(width - 8, py);
+        }
+        ctx.stroke();
+
+        // x軸（y = 0, 原点を通る水平基準線）
+        ctx.strokeStyle = 'rgba(37, 99, 235, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(Math.max(8, originX - 24), originY);
+        ctx.lineTo(width - 12, originY);
+        ctx.stroke();
+
+        // +x 軸矢印とラベル
+        drawArrow(width - 26, originY, width - 10, originY, '#1d4ed8', 1.8);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('+x [m]', width - 12, originY - 6);
+
+        // y軸（x = 0, 原点を通る鉛直軸）
+        ctx.strokeStyle = 'rgba(225, 29, 72, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(originX, height - 10);
+        ctx.lineTo(originX, 14);
+        ctx.stroke();
+
+        // +y 軸矢印とラベル
+        drawArrow(originX, 28, originX, 12, '#be123c', 1.8);
+        ctx.fillStyle = '#be123c';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('+y [m]', originX + 8, 12);
+
+        // x軸目盛り数値
+        ctx.fillStyle = '#334155';
+        ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (let x = step; originX + x * scale <= width - 32; x += step) {
+          const px = originX + x * scale;
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(px, originY - 4);
+          ctx.lineTo(px, originY + 4);
+          ctx.stroke();
+          ctx.fillText(`${x}`, px, originY + 6);
+        }
+
+        // y軸目盛り数値（上向き y > 0）
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let y = step; originY - y * scale >= 24; y += step) {
+          const py = originY - y * scale;
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(originX - 4, py);
+          ctx.lineTo(originX + 4, py);
+          ctx.stroke();
+          ctx.fillText(`+${y}`, originX - 8, py);
+        }
+
+        // y軸目盛り数値（下向き y < 0）
+        for (let y = -step; originY - y * scale <= groundY + 4; y -= step) {
+          const py = originY - y * scale;
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(originX - 4, py);
+          ctx.lineTo(originX + 4, py);
+          ctx.stroke();
+          ctx.fillText(`${y}`, originX - 8, py);
+        }
+
+        // 地面ライン (y = -h)
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.fillRect(0, groundY, width, Math.max(0, height - groundY));
+
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(width, groundY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#334155';
+        ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`地面 (y = -h = ${(-state.h).toFixed(0)} m)`, width - 12, groundY + 5);
+
+        // 初期高さ h > 0 の場合、原点 O(0,0) から地面 (y = -h) までの発射台を描画
+        if (state.h > 0) {
+          const standW = 24;
+          ctx.fillStyle = '#e2e8f0';
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(Math.max(4, originX - standW), originY, standW, Math.max(0, groundY - originY));
+          ctx.strokeRect(Math.max(4, originX - standW), originY, standW, Math.max(0, groundY - originY));
+        }
+
+        // 原点 O(0,0) ラベル
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('O(0,0)', originX - 6, originY - 6);
+
+        ctx.restore();
+      }
+
+      /**
+       * 斜方投射の放物線軌跡・初速方向ガイド・0.2s間隔ストロボマーカーを描画
+       */
+      function drawTrajectoryAndStrobe(currentKin) {
+        const { theory, t } = currentKin;
+        const maxDrawT = Math.max(0, Math.min(t, theory.tLand));
+        const originPt = worldToCanvas(0, 0);
+
+        ctx.save();
+
+        // 初速 v0 の投射方向（仰角 θ）を示す薄いガイド線
+        const guideLenM = Math.max(2, state.v0 * 0.45);
+        const guideEnd = worldToCanvas(
+          guideLenM * Math.cos(theory.rad),
+          guideLenM * Math.sin(theory.rad)
+        );
+        ctx.strokeStyle = 'rgba(37, 99, 235, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(originPt.px, originPt.py);
+        ctx.lineTo(guideEnd.px, guideEnd.py);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 放物線軌跡の描画（現在時刻 t まで）
+        if (maxDrawT > 0) {
+          const steps = Math.max(16, Math.min(200, Math.ceil(maxDrawT * 65)));
+          ctx.strokeStyle = '#2563eb';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+
+          for (let i = 0; i <= steps; i++) {
+            const ti = (maxDrawT * i) / steps;
+            const xi = theory.v0x * ti;
+            const yi = getProjectileYAt(ti, theory);
+            const { px, py } = worldToCanvas(xi, yi);
+            if (i === 0) {
+              ctx.moveTo(px, py);
+            } else {
+              ctx.lineTo(px, py);
+            }
+          }
+          ctx.stroke();
+        }
+
+        // 0.2s 間隔ストロボマーカー（斜方投射）
+        if (state.showStrobe) {
+          const strobeTimes = getStrobeTimes(t, theory.tLand, 0.2);
+          for (const ts of strobeTimes) {
+            const xs = theory.v0x * ts;
+            const ys = getProjectileYAt(ts, theory);
+            const { px, py } = worldToCanvas(xs, ys);
+
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.36)';
+            ctx.strokeStyle = '#1d4ed8';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * x軸上（y = 0）の等速直線運動（x = v0x * t, y = 0）の参照ボール・0.2sストロボ・x位置一致ガイドを描画
+       */
+      function drawZeroGravityComparison(kin) {
+        if (!state.showZeroGravity) return;
+
+        const { theory, t, axisX, x, y } = kin;
+        const { originY } = state.transform;
+        const originPt = worldToCanvas(0, 0);
+        const endGuidePt = worldToCanvas(theory.range, 0);
+        const curAxisPt = worldToCanvas(axisX, 0);
+        const curProjPt = worldToCanvas(x, y);
+
+        ctx.save();
+
+        // x軸（y = 0）上の等速直線運動ガイドライン（薄い破線）
+        ctx.strokeStyle = 'rgba(13, 148, 136, 0.28)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(originPt.px, originY);
+        ctx.lineTo(endGuidePt.px, originY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 現在時刻 t までの x軸上の等速直線軌跡
+        if (t > 0) {
+          ctx.strokeStyle = 'rgba(13, 148, 136, 0.78)';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath();
+          ctx.moveTo(originPt.px, originY);
+          ctx.lineTo(curAxisPt.px, originY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // 0.2s 間隔ストロボマーカー（x軸上で等間隔に並ぶ）と同時刻のx座標一致鉛直ガイド
+        if (state.showStrobe) {
+          const strobeTimes = getStrobeTimes(t, theory.tLand, 0.2);
+          for (const ts of strobeTimes) {
+            const xs = theory.v0x * ts;
+            const ys = getProjectileYAt(ts, theory);
+
+            const axPt = worldToCanvas(xs, 0);
+            const realPt = worldToCanvas(xs, ys);
+
+            // 同時刻（0.2sごと）における x軸等速直線運動と斜方投射の x 座標一致を示す鉛直破線
+            if (Math.abs(axPt.py - realPt.py) > 3) {
+              ctx.strokeStyle = 'rgba(15, 118, 110, 0.45)';
+              ctx.lineWidth = 1.25;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(axPt.px, axPt.py);
+              ctx.lineTo(realPt.px, realPt.py);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+
+            // x軸等速直線ストロボ残像ボール
+            ctx.fillStyle = 'rgba(20, 184, 166, 0.36)';
+            ctx.strokeStyle = '#0f766e';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(axPt.px, axPt.py, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        // 現在時刻における x 座標一致を示す鉛直ガイド線
+        if (t > 0.02 && Math.abs(curAxisPt.py - curProjPt.py) > 4) {
+          ctx.strokeStyle = 'rgba(13, 148, 136, 0.72)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(curAxisPt.px, curAxisPt.py);
+          ctx.lineTo(curProjPt.px, curProjPt.py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // x軸上の等速直線運動ボール（現在位置）
+        ctx.fillStyle = '#14b8a6';
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(curAxisPt.px, curAxisPt.py, 6.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f766e';
+        ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText('x軸 等速直線', curAxisPt.px, curAxisPt.py + 9);
+
+        ctx.restore();
+      }
+
+      /**
+       * 鉛直投げ上げ・自由落下（x = 0 軸上: y_ref(t) = v0y*t - 1/2 gt^2）の参照ボール・高さ一致ガイド・0.2sストロボを描画
+       */
+      function drawVerticalThrowComparison(kin) {
+        if (!state.showVerticalThrow) return;
+
+        const { theory, t, vertY, x, y } = kin;
+        const { originX } = state.transform;
+        const vertPt = worldToCanvas(0, vertY);
+        const projPt = worldToCanvas(x, y);
+
+        ctx.save();
+
+        // x = 0 軸上の鉛直運動ライン（原点から現在高さまで）
+        ctx.strokeStyle = 'rgba(217, 119, 6, 0.72)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(originX, worldToCanvas(0, 0).py);
+        ctx.lineTo(originX, vertPt.py);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 0.2s 間隔ストロボマーカーと同時刻の高さ一致水平ガイド
+        if (state.showStrobe) {
+          const strobeTimes = getStrobeTimes(t, theory.tLand, 0.2);
+          for (const ts of strobeTimes) {
+            const xs = theory.v0x * ts;
+            const ys = getProjectileYAt(ts, theory);
+            const vPt = worldToCanvas(0, ys);
+            const pPt = worldToCanvas(xs, ys);
+
+            // 同時刻（0.2sごと）における鉛直投げ上げ/落下と斜方投射の y 座標（高さ）一致ガイド
+            if (Math.abs(pPt.px - vPt.px) > 4) {
+              ctx.strokeStyle = 'rgba(180, 83, 9, 0.52)';
+              ctx.lineWidth = 1.3;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(vPt.px, vPt.py);
+              ctx.lineTo(pPt.px, pPt.py);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+
+            // x = 0 鉛直運動ストロボ残像ボール
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.36)';
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(vPt.px, vPt.py, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        // 現在時刻 t における高さ y(t) 一致を示す水平破線ガイド
+        if (t > 0 && Math.abs(projPt.px - originX) > 4) {
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.78)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(originX, vertPt.py);
+          ctx.lineTo(projPt.px, projPt.py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // x = 0 鉛直運動参照ボール（現在位置）
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(originX, vertPt.py, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#b45309';
+        ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('x=0 鉛直運動', originX + 10, vertPt.py);
+
+        ctx.restore();
+      }
+
+      /**
+       * 矢印描画ヘルパー（Canvas座標系：x右+, y下+）
+       */
+      function drawArrow(x1, y1, x2, y2, color, lineWidth = 2.4) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        if (len < 2) return;
+
+        const angle = Math.atan2(dy, dx);
+        const headLen = Math.min(10, Math.max(6, len * 0.28));
+        const headAngle = Math.PI / 7;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(angle - headAngle), y2 - headLen * Math.sin(angle - headAngle));
+        ctx.lineTo(x2 - headLen * Math.cos(angle + headAngle), y2 - headLen * Math.sin(angle + headAngle));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      /**
+       * 斜方投射物体と速度ベクトル（vx, vy, v）を描画
+       * 注意: ワールド座標では y 上向き正なので、Canvas座標では py = originY - worldY * scale。
+       * したがって速度成分 vy（上向き正）をCanvasのY方向矢印に変換するには -vy * vecScale とする。
+       */
+      function drawProjectileAndVectors(kin) {
+        const { px, py } = worldToCanvas(kin.x, kin.y);
+
+        if (state.showVectors) {
+          const vecScale = 2.8; // 20 m/s -> 約56 px
+          const vxPx = kin.vx * vecScale;
+          // ワールドvyが正（上向き）ならCanvasでは上向き（負のdy）
+          const vyCanvasDelta = -kin.vy * vecScale;
+
+          // 1. 水平成分ベクトル vx（緑・右向き・一定）
+          if (Math.abs(vxPx) > 1.5) {
+            drawArrow(px, py, px + vxPx, py, '#059669', 2.4);
+            ctx.save();
+            ctx.fillStyle = '#047857';
+            ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = kin.vy >= 0 ? 'top' : 'bottom';
+            ctx.fillText(`vₓ=${kin.vx.toFixed(1)}`, px + vxPx * 0.55, py + (kin.vy >= 0 ? 5 : -5));
+            ctx.restore();
+          }
+
+          // 2. 鉛直成分ベクトル vy（赤・上昇中は上向き、最高点で0、下降中は下向きに反転）
+          if (Math.abs(vyCanvasDelta) > 1.5) {
+            drawArrow(px, py, px, py + vyCanvasDelta, '#e11d48', 2.4);
+            ctx.save();
+            ctx.fillStyle = '#be123c';
+            ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            const signStr = kin.vy >= 0 ? '+' : '';
+            ctx.fillText(`vᵧ=${signStr}${kin.vy.toFixed(1)}`, px - 7, py + vyCanvasDelta * 0.65);
+            ctx.restore();
+          }
+
+          // 3. 合成速度ベクトル v（青・接線方向）
+          if (Math.hypot(vxPx, vyCanvasDelta) > 2.5) {
+            const endX = px + vxPx;
+            const endY = py + vyCanvasDelta;
+            drawArrow(px, py, endX, endY, '#2563eb', 2.8);
+            ctx.save();
+            ctx.fillStyle = '#1d4ed8';
+            ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = vyCanvasDelta <= 0 ? 'bottom' : 'top';
+            ctx.fillText(`v=${kin.v.toFixed(1)}`, endX + 5, endY + (vyCanvasDelta <= 0 ? -2 : 2));
+            ctx.restore();
+          }
+        }
+
+        // 斜方投射ボール（現在位置）
+        ctx.save();
+        ctx.fillStyle = '#2563eb';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(px, py, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 光沢ハイライト
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.arc(px - 2.5, py - 2.5, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      /**
+       * 理論値とリアルタイム数値パネルを更新
+       */
+      function updateReadouts(kin) {
+        const { theory, t, x, y, vx, vy, v, landed } = kin;
+
+        theoTopTimeEl.textContent = `${theory.tTop.toFixed(2)} s`;
+        const groundTopHeight = state.h + theory.yMax;
+        theoMaxYEl.textContent =
+          state.h > 0
+            ? `${theory.yMax.toFixed(2)} m (地上${groundTopHeight.toFixed(1)}m)`
+            : `${theory.yMax.toFixed(2)} m`;
+        theoLandTimeEl.textContent = `${theory.tLand.toFixed(2)} s`;
+        theoRangeEl.textContent = `${theory.range.toFixed(2)} m`;
+        theoLandSpeedEl.textContent = `${theory.vLand.toFixed(2)} m/s`;
+
+        liveTimeBadge.textContent = `t = ${t.toFixed(2)} s`;
+        valTEl.innerHTML = `${t.toFixed(2)} <span class="text-xs font-normal text-slate-500">s</span>`;
+        valXEl.innerHTML = `${x.toFixed(2)} <span class="text-xs font-normal text-slate-500">m</span>`;
+
+        const ySign = y > 0.004 ? '+' : '';
+        valYEl.innerHTML = `${ySign}${y.toFixed(2)} <span class="text-xs font-normal text-slate-500">m</span>`;
+        const groundHeightNow = Math.max(0, state.h + y);
+        valGroundHEl.textContent = `地面からの高さ: ${groundHeightNow.toFixed(2)} m`;
+
+        valVxEl.innerHTML = `${vx.toFixed(2)} <span class="text-xs font-normal text-emerald-700/70">m/s</span>`;
+        const vySign = vy > 0.004 ? '+' : '';
+        valVyEl.innerHTML = `${vySign}${vy.toFixed(2)} <span class="text-xs font-normal text-rose-600/70">m/s</span>`;
+        valVEl.innerHTML = `${v.toFixed(2)} <span class="text-xs font-normal text-blue-700/70">m/s</span>`;
+
+        if (landed) {
+          statusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          statusText.textContent = `着地完了 (t_着地 = ${theory.tLand.toFixed(2)} s)`;
+        } else if (state.isPlaying) {
+          statusDot.className = 'w-2 h-2 rounded-full bg-blue-600 animate-pulse';
+          statusText.textContent = `運動中 (${state.playbackSpeed}×)`;
+        } else {
+          statusDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+          statusText.textContent = t > 0 ? `一時停止中 (t = ${t.toFixed(2)} s)` : '待機中 (t = 0.00 s)';
+        }
+      }
+
+      /**
+       * 再生 / 一時停止ボタンの表示同期
+       */
+      function syncPlayPauseButton() {
+        if (state.isPlaying) {
+          playPauseIcon.innerHTML = `
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+          `;
+          playPauseLabel.textContent = '一時停止';
+        } else {
+          playPauseIcon.innerHTML = `
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          `;
+          playPauseLabel.textContent = '再生';
+        }
+      }
+
+      /**
+       * 1フレーム描画処理
+       */
+      function render() {
+        try {
+          const kin = getKinematicsAt(state.t);
+          ctx.clearRect(0, 0, state.transform.width, state.transform.height);
+
+          drawGridAndAxes();
+          drawTrajectoryAndStrobe(kin);
+          drawZeroGravityComparison(kin);
+          drawVerticalThrowComparison(kin);
+          drawProjectileAndVectors(kin);
+          updateReadouts(kin);
+        } catch (err) {
+          console.error('描画エラー:', err);
+        }
+      }
+
+      /**
+       * アニメーションループ
+       */
+      function tick(timestamp) {
+        if (state.lastFrameTime === null) {
+          state.lastFrameTime = timestamp;
+        }
+        const deltaSec = Math.min(0.05, Math.max(0, (timestamp - state.lastFrameTime) / 1000));
+        state.lastFrameTime = timestamp;
+
+        if (state.isPlaying) {
+          const { tLand } = computeTheory();
+          state.t += deltaSec * state.playbackSpeed;
+          if (state.t >= tLand) {
+            state.t = tLand;
+            state.isPlaying = false;
+            syncPlayPauseButton();
+          }
+        }
+
+        render();
+        requestAnimationFrame(tick);
+      }
+
+      /**
+       * パラメータ変更時の反映（tを0にリセットして即時反映）
+       */
+      function applyParameters({ v0, theta, h, g }, resetTime = true) {
+        if (Number.isFinite(v0)) {
+          state.v0 = Math.max(0.5, Math.min(100, v0));
+        }
+        if (Number.isFinite(theta)) {
+          state.theta = Math.max(0, Math.min(85, theta));
+        }
+        if (Number.isFinite(h)) {
+          state.h = Math.max(0, Math.min(200, h));
+        }
+        if (Number.isFinite(g)) {
+          state.g = Math.max(0.1, Math.min(50, g));
+        }
+
+        inputV0.value = state.v0;
+        numV0.value = state.v0;
+        inputTheta.value = state.theta;
+        numTheta.value = state.theta;
+        inputH.value = state.h;
+        numH.value = state.h;
+        inputG.value = state.g;
+        numG.value = state.g;
+
+        if (resetTime) {
+          state.t = 0;
+          state.isPlaying = false;
+          syncPlayPauseButton();
+        }
+
+        resizeAndComputeTransform();
+        render();
+      }
+
+      // イベントリスナー登録
+      btnPlayPause.addEventListener('click', () => {
+        const { tLand } = computeTheory();
+        if (!state.isPlaying && state.t >= tLand - 1e-6) {
+          state.t = 0;
+        }
+        state.isPlaying = !state.isPlaying;
+        state.lastFrameTime = null;
+        syncPlayPauseButton();
+        render();
+      });
+
+      btnReset.addEventListener('click', () => {
+        state.t = 0;
+        state.isPlaying = false;
+        state.lastFrameTime = null;
+        syncPlayPauseButton();
+        render();
+      });
+
+      btnPresetDefault.addEventListener('click', () => {
+        applyParameters({ ...DEFAULTS }, true);
+      });
+
+      speedButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sp = parseFloat(btn.dataset.speed);
+          if (!Number.isFinite(sp)) return;
+          state.playbackSpeed = sp;
+
+          speedButtons.forEach((b) => {
+            b.className =
+              'speed-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-700 hover:bg-white/70 transition cursor-pointer';
+          });
+          btn.className =
+            'speed-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-white text-blue-700 shadow-2xs transition cursor-pointer';
+          render();
+        });
+      });
+
+      thetaPresetButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const th = parseFloat(btn.dataset.theta);
+          if (Number.isFinite(th)) {
+            applyParameters({ theta: th }, true);
+          }
+        });
+      });
+
+      hPresetButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hVal = parseFloat(btn.dataset.h);
+          if (Number.isFinite(hVal)) {
+            applyParameters({ h: hVal }, true);
+          }
+        });
+      });
+
+      gPresetButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const gVal = parseFloat(btn.dataset.g);
+          if (Number.isFinite(gVal)) {
+            applyParameters({ g: gVal }, true);
+          }
+        });
+      });
+
+      toggleVectors.addEventListener('change', () => {
+        state.showVectors = toggleVectors.checked;
+        render();
+      });
+
+      toggleZeroGravity.addEventListener('change', () => {
+        state.showZeroGravity = toggleZeroGravity.checked;
+        render();
+      });
+
+      toggleVerticalThrow.addEventListener('change', () => {
+        state.showVerticalThrow = toggleVerticalThrow.checked;
+        render();
+      });
+
+      toggleStrobe.addEventListener('change', () => {
+        state.showStrobe = toggleStrobe.checked;
+        render();
+      });
+
+      // スライダーと数値入力の双方向同期
+      inputV0.addEventListener('input', () => applyParameters({ v0: parseFloat(inputV0.value) }, true));
+      numV0.addEventListener('change', () => applyParameters({ v0: parseFloat(numV0.value) }, true));
+
+      inputTheta.addEventListener('input', () => applyParameters({ theta: parseFloat(inputTheta.value) }, true));
+      numTheta.addEventListener('change', () => applyParameters({ theta: parseFloat(numTheta.value) }, true));
+
+      inputH.addEventListener('input', () => applyParameters({ h: parseFloat(inputH.value) }, true));
+      numH.addEventListener('change', () => applyParameters({ h: parseFloat(numH.value) }, true));
+
+      inputG.addEventListener('input', () => applyParameters({ g: parseFloat(inputG.value) }, true));
+      numG.addEventListener('change', () => applyParameters({ g: parseFloat(numG.value) }, true));
+
+      window.addEventListener('resize', () => {
+        resizeAndComputeTransform();
+        render();
+      });
+
+      // 初期化
+      window.addEventListener('load', () => {
+        applyParameters({ ...DEFAULTS }, true);
+        requestAnimationFrame(tick);
+      });
+    })();
+  </script>
+</body>
+</html>
